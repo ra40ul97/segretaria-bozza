@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Bozza</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 16px/1.45 -apple-system, system-ui, sans-serif;
+         background: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #111); }
+  main { display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; padding: 12px; gap: 10px; }
+  .chi { font-size: 13px; color: var(--tg-theme-hint-color, #888); }
+  textarea { flex: 1; width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; resize: none;
+             font: inherit; border: 1px solid var(--tg-theme-hint-color, #ccc);
+             background: var(--tg-theme-secondary-bg-color, #f4f4f4); color: inherit; }
+  .errore { color: #c4301d; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="chi" id="chi"></div>
+  <textarea id="testo" autofocus></textarea>
+  <div class="errore" id="errore"></div>
+</main>
+<script>
+// La bozza arriva dopo il "#" dell'indirizzo (non passa mai dal server di GitHub):
+// #r=<id>&n=<destinatario>&b=<testo compresso deflate-raw in base64url>
+const tg = window.Telegram && Telegram.WebApp;
+const p = new URLSearchParams(location.hash.slice(1));
+const rid = p.get("r") || "";
+document.getElementById("chi").textContent = p.get("n") ? "Risposta a " + p.get("n") : "";
+
+async function decomprimi(b64) {
+  const bin = Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return await new Response(stream).text();
+}
+
+(async () => {
+  const area = document.getElementById("testo");
+  try { area.value = p.get("b") ? await decomprimi(p.get("b")) : ""; }
+  catch (e) { document.getElementById("errore").textContent = "Non riesco a leggere la bozza: " + e.message; }
+  if (!tg) return;
+  tg.ready(); tg.expand();
+  tg.MainButton.setText("💾 Salva");
+  tg.MainButton.show();
+  tg.MainButton.onClick(() => {
+    const dati = JSON.stringify({ r: rid, t: area.value });
+    if (new TextEncoder().encode(dati).length > 4096) {
+      document.getElementById("errore").textContent = "Testo troppo lungo per Telegram (max ~4000 caratteri).";
+      return;
+    }
+    tg.sendData(dati);   // chiude la finestrella e manda il testo al bot
+  });
+})();
+</script>
+</body>
+</html>
